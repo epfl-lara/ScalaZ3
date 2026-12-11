@@ -41,6 +41,11 @@ jobs:
         distribution: temurin
         java-version: ${{ matrix.java }}
         cache: sbt
+    # sbt/setup-sbt extracts sbt with unzip, which the Windows images don't have
+    - name: Install unzip
+      if: runner.os == 'Windows'
+      shell: bash
+      run: command -v unzip || choco install unzip --no-progress -y
     - name: Setup sbt
       uses: sbt/setup-sbt@v1
     # Downloads sbt and the build's plugins, retrying: Maven Central sometimes answers 404 for

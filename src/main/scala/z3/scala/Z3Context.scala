@@ -710,6 +710,162 @@ sealed class Z3Context(val config: Map[String, String]) {
     )
   }
 
+  // ===== Floating point (IEEE 754), as in the SMT-LIB theory FloatingPoint =====
+
+  /** The sort of floating point numbers with `ebits` bits of exponent and `sbits` bits of
+    * significand, including the hidden bit (e.g. 11 and 53 for doubles). */
+  def mkFPSort(ebits: Int, sbits: Int): Z3Sort = {
+    new Z3Sort(Native.mkFpaSort(this.ptr, ebits, sbits), this)
+  }
+
+  def mkFPRoundingModeSort(): Z3Sort = {
+    new Z3Sort(Native.mkFpaRoundingModeSort(this.ptr), this)
+  }
+
+  def isFPSort(sort: Z3Sort): Boolean =
+    Native.getSortKind(this.ptr, sort.ptr) == Z3_sort_kind.Z3_FLOATING_POINT_SORT.toInt
+
+  def isFPRoundingModeSort(sort: Z3Sort): Boolean =
+    Native.getSortKind(this.ptr, sort.ptr) == Z3_sort_kind.Z3_ROUNDING_MODE_SORT.toInt
+
+  /** The number of bits of exponent of a floating point sort. */
+  def getFPEbits(sort: Z3Sort): Int = Native.fpaGetEbits(this.ptr, sort.ptr)
+
+  /** The number of bits of significand of a floating point sort, including the hidden bit. */
+  def getFPSbits(sort: Z3Sort): Int = Native.fpaGetSbits(this.ptr, sort.ptr)
+
+  def mkFPRoundNearestTiesToEven(): Z3AST = new Z3AST(Native.mkFpaRne(this.ptr), this)
+  def mkFPRoundNearestTiesToAway(): Z3AST = new Z3AST(Native.mkFpaRna(this.ptr), this)
+  def mkFPRoundTowardPositive(): Z3AST = new Z3AST(Native.mkFpaRtp(this.ptr), this)
+  def mkFPRoundTowardNegative(): Z3AST = new Z3AST(Native.mkFpaRtn(this.ptr), this)
+  def mkFPRoundTowardZero(): Z3AST = new Z3AST(Native.mkFpaRtz(this.ptr), this)
+
+  /** The floating point number of the given bit-vectors: a sign of 1 bit, a biased exponent of
+    * `ebits` bits and a significand of `sbits - 1` bits, without the hidden bit. */
+  def mkFP(sign: Z3AST, exponent: Z3AST, significand: Z3AST): Z3AST = {
+    new Z3AST(Native.mkFpaFp(this.ptr, sign.ptr, exponent.ptr, significand.ptr), this)
+  }
+
+  /** The floating point number of `sort` whose IEEE 754 representation is `bits`. */
+  def mkFPFromIEEEBits(bits: BigInt, sort: Z3Sort): Z3AST = {
+    val (ebits, sbits) = (getFPEbits(sort), getFPSbits(sort))
+    def bv(value: BigInt, size: Int): Z3AST = mkNumeral(value.toString, mkBVSort(size))
+    mkFP(
+      bv(if (bits.testBit(ebits + sbits - 1)) 1 else 0, 1),
+      bv((bits >> (sbits - 1)) & ((BigInt(1) << ebits) - 1), ebits),
+      bv(bits & ((BigInt(1) << (sbits - 1)) - 1), sbits - 1))
+  }
+
+  def mkFPNaN(sort: Z3Sort): Z3AST = new Z3AST(Native.mkFpaNan(this.ptr, sort.ptr), this)
+
+  def mkFPInf(sort: Z3Sort, negative: Boolean): Z3AST =
+    new Z3AST(Native.mkFpaInf(this.ptr, sort.ptr, negative), this)
+
+  def mkFPZero(sort: Z3Sort, negative: Boolean): Z3AST =
+    new Z3AST(Native.mkFpaZero(this.ptr, sort.ptr, negative), this)
+
+  def mkFPAbs(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaAbs(this.ptr, ast.ptr), this)
+
+  def mkFPNeg(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaNeg(this.ptr, ast.ptr), this)
+
+  def mkFPAdd(rm: Z3AST, ast1: Z3AST, ast2: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaAdd(this.ptr, rm.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPSub(rm: Z3AST, ast1: Z3AST, ast2: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaSub(this.ptr, rm.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPMul(rm: Z3AST, ast1: Z3AST, ast2: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaMul(this.ptr, rm.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPDiv(rm: Z3AST, ast1: Z3AST, ast2: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaDiv(this.ptr, rm.ptr, ast1.ptr, ast2.ptr), this)
+
+  /** `ast1 * ast2 + ast3`, rounded once. */
+  def mkFPFma(rm: Z3AST, ast1: Z3AST, ast2: Z3AST, ast3: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaFma(this.ptr, rm.ptr, ast1.ptr, ast2.ptr, ast3.ptr), this)
+
+  def mkFPSqrt(rm: Z3AST, ast: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaSqrt(this.ptr, rm.ptr, ast.ptr), this)
+
+  def mkFPRem(ast1: Z3AST, ast2: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaRem(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPRoundToIntegral(rm: Z3AST, ast: Z3AST): Z3AST =
+    new Z3AST(Native.mkFpaRoundToIntegral(this.ptr, rm.ptr, ast.ptr), this)
+
+  def mkFPMin(ast1: Z3AST, ast2: Z3AST): Z3AST = new Z3AST(Native.mkFpaMin(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPMax(ast1: Z3AST, ast2: Z3AST): Z3AST = new Z3AST(Native.mkFpaMax(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPLE(ast1: Z3AST, ast2: Z3AST): Z3AST = new Z3AST(Native.mkFpaLeq(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPLT(ast1: Z3AST, ast2: Z3AST): Z3AST = new Z3AST(Native.mkFpaLt(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPGE(ast1: Z3AST, ast2: Z3AST): Z3AST = new Z3AST(Native.mkFpaGeq(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPGT(ast1: Z3AST, ast2: Z3AST): Z3AST = new Z3AST(Native.mkFpaGt(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  /** IEEE equality (`fp.eq`): NaN is equal to nothing, and the two zeros are equal. `mkEq` is
+    * structural equality instead. */
+  def mkFPEq(ast1: Z3AST, ast2: Z3AST): Z3AST = new Z3AST(Native.mkFpaEq(this.ptr, ast1.ptr, ast2.ptr), this)
+
+  def mkFPIsNormal(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaIsNormal(this.ptr, ast.ptr), this)
+  def mkFPIsSubnormal(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaIsSubnormal(this.ptr, ast.ptr), this)
+  def mkFPIsZero(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaIsZero(this.ptr, ast.ptr), this)
+  def mkFPIsInfinite(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaIsInfinite(this.ptr, ast.ptr), this)
+  def mkFPIsNaN(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaIsNan(this.ptr, ast.ptr), this)
+  def mkFPIsNegative(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaIsNegative(this.ptr, ast.ptr), this)
+  def mkFPIsPositive(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaIsPositive(this.ptr, ast.ptr), this)
+
+  /** The floating point number of `sort` whose IEEE 754 representation is the bit-vector `bv`. */
+  def mkFPFromBV(bv: Z3AST, sort: Z3Sort): Z3AST =
+    new Z3AST(Native.mkFpaToFpBv(this.ptr, bv.ptr, sort.ptr), this)
+
+  /** Converts a floating point number to another floating point sort. */
+  def mkFPToFP(rm: Z3AST, ast: Z3AST, sort: Z3Sort): Z3AST =
+    new Z3AST(Native.mkFpaToFpFloat(this.ptr, rm.ptr, ast.ptr, sort.ptr), this)
+
+  def mkFPFromReal(rm: Z3AST, ast: Z3AST, sort: Z3Sort): Z3AST =
+    new Z3AST(Native.mkFpaToFpReal(this.ptr, rm.ptr, ast.ptr, sort.ptr), this)
+
+  /** Converts a bit-vector, read as a signed integer, to a floating point number. */
+  def mkFPFromSignedBV(rm: Z3AST, bv: Z3AST, sort: Z3Sort): Z3AST =
+    new Z3AST(Native.mkFpaToFpSigned(this.ptr, rm.ptr, bv.ptr, sort.ptr), this)
+
+  /** Converts a bit-vector, read as an unsigned integer, to a floating point number. */
+  def mkFPFromUnsignedBV(rm: Z3AST, bv: Z3AST, sort: Z3Sort): Z3AST =
+    new Z3AST(Native.mkFpaToFpUnsigned(this.ptr, rm.ptr, bv.ptr, sort.ptr), this)
+
+  /** Converts a floating point number to a signed bit-vector of `size` bits. SMT-LIB leaves the
+    * result unspecified for NaN, infinities and the values out of range. */
+  def mkFPToSignedBV(rm: Z3AST, ast: Z3AST, size: Int): Z3AST =
+    new Z3AST(Native.mkFpaToSbv(this.ptr, rm.ptr, ast.ptr, size), this)
+
+  /** Converts a floating point number to an unsigned bit-vector of `size` bits. SMT-LIB leaves the
+    * result unspecified for NaN, infinities and the values out of range. */
+  def mkFPToUnsignedBV(rm: Z3AST, ast: Z3AST, size: Int): Z3AST =
+    new Z3AST(Native.mkFpaToUbv(this.ptr, rm.ptr, ast.ptr, size), this)
+
+  /** Converts a floating point number to a real. SMT-LIB leaves the result unspecified for NaN
+    * and infinities. */
+  def mkFPToReal(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaToReal(this.ptr, ast.ptr), this)
+
+  /** The IEEE 754 representation of a floating point number, as a bit-vector. Z3 picks one of the
+    * representations of NaN. */
+  def mkFPToIEEEBV(ast: Z3AST): Z3AST = new Z3AST(Native.mkFpaToIeeeBv(this.ptr, ast.ptr), this)
+
+  /** The value of a floating point numeral (see [[Z3NumeralFPAST]]). */
+  def getNumeralFP(ast: Z3AST): Z3NumeralFPAST = {
+    val sort = getSort(ast)
+    val bits =
+      if (Native.fpaIsNumeralNan(this.ptr, ast.ptr)) None
+      else {
+        val bv = simplifyAst(mkFPToIEEEBV(ast))
+        Some(BigInt(Native.getNumeralString(this.ptr, bv.ptr)))
+      }
+    Z3NumeralFPAST(getFPEbits(sort), getFPSbits(sort), bits)
+  }
+
   def mkBVSort(size: Int) : Z3Sort = {
     new Z3Sort(Native.mkBvSort(this.ptr, size), this)
   }
@@ -934,8 +1090,15 @@ sealed class Z3Context(val config: Map[String, String]) {
   def getASTKind(ast: Z3AST) : Z3ASTKind = {
     Z3_ast_kind.fromInt(Native.getAstKind(this.ptr, ast.ptr)) match {
       case Z3_ast_kind.Z3_NUMERAL_AST =>
-        if (getSort(ast).isRealSort) getNumeralReal(ast)
+        val sort = getSort(ast)
+        if (sort.isRealSort) getNumeralReal(ast)
+        // Z3 counts rounding modes among its numerals, but they are constants (e.g. `RNE`)
+        else if (isFPRoundingModeSort(sort)) Z3AppAST(getAppDecl(ast, 0), Seq.empty)
         else getNumeralInt(ast)
+
+      // Floating point numerals are applications for Z3 (e.g. `fp`, `NaN` or `+zero`)
+      case Z3_ast_kind.Z3_APP_AST if Native.fpaIsNumeral(this.ptr, ast.ptr) =>
+        getNumeralFP(ast)
 
       case Z3_ast_kind.Z3_APP_AST =>
         val numArgs = getAppNumArgs(ast)
